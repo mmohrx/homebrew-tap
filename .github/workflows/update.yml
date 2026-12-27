@@ -1,6 +1,6 @@
 name: Update
 
-# Asks npm once a day for a new version of spurlos, and commits it to the formula once it installs and passes its test.
+# Asks npm once a day for a new version of spurlos, and commits it to the formula once it installs and works on macOS and Linux.
 # Right after a release: gh workflow run update.yml -R mmohrx/homebrew-tap
 on:
   schedule:
@@ -11,18 +11,26 @@ on:
     paths: [Formula/**, update.sh, .github/workflows/update.yml]
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency: update
 
 jobs:
-  update:
-    runs-on: macos-latest
+  check:
+    strategy:
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    outputs:
+      changed: ${{ steps.changed.outputs.yes }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: ./update.sh
       - id: changed
         run: git diff --quiet || echo "yes=true" >> "$GITHUB_OUTPUT"
+      # the Linux runner has Homebrew, but not in its PATH
+      - if: runner.os == 'Linux'
+        run: echo /home/linuxbrew/.linuxbrew/bin >> "$GITHUB_PATH"
       # a formula has to be in a tap to be installed
       - if: steps.changed.outputs.yes || github.event_name != 'schedule'
         run: |
@@ -32,8 +40,22 @@ jobs:
           brew style local/check
           brew install local/check/spurlos
           brew test local/check/spurlos
-      - if: steps.changed.outputs.yes
+      # as a user would: the browser, then a page; 1 is a red finding, only 2 is an error
+      - if: steps.changed.outputs.yes || github.event_name != 'schedule'
         run: |
+          spurlos install-browser
+          spurlos example.com --lang en || [ $? -eq 1 ]
+
+  commit:
+    needs: check
+    if: needs.check.outputs.changed
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: |
+          ./update.sh
           version=$(sed -nE 's|^  url ".*/spurlos-(.*)\.tgz"|\1|p' Formula/spurlos.rb)
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
