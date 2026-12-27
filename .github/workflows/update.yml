@@ -1,0 +1,41 @@
+name: Update
+
+# Asks npm once a day for a new version of spurlos, and commits it to the formula once it installs and passes its test.
+# Right after a release: gh workflow run update.yml -R mmohrx/homebrew-tap
+on:
+  schedule:
+    - cron: "23 5 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [Formula/**, update.sh, .github/workflows/update.yml]
+
+permissions:
+  contents: write
+
+concurrency: update
+
+jobs:
+  update:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: ./update.sh
+      - id: changed
+        run: git diff --quiet || echo "yes=true" >> "$GITHUB_OUTPUT"
+      # a formula has to be in a tap to be installed
+      - if: steps.changed.outputs.yes || github.event_name != 'schedule'
+        run: |
+          brew tap-new --no-git local/check
+          cp Formula/spurlos.rb "$(brew --repository local/check)/Formula/"
+          brew trust local/check 2>/dev/null || true
+          brew style local/check
+          brew install local/check/spurlos
+          brew test local/check/spurlos
+      - if: steps.changed.outputs.yes
+        run: |
+          version=$(sed -nE 's|^  url ".*/spurlos-(.*)\.tgz"|\1|p' Formula/spurlos.rb)
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "spurlos $version"
+          git push
