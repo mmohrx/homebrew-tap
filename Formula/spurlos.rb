@@ -1,8 +1,8 @@
 class Spurlos < Formula
   desc "Show what a website sends to third parties before any click"
   homepage "https://github.com/mmohrx/spurlos"
-  url "https://registry.npmjs.org/spurlos/-/spurlos-0.7.1.tgz"
-  sha256 "d4e3c003ed8bddecba328be9ea8bf688256dba08070d1bcd37e404324514e723"
+  url "https://registry.npmjs.org/spurlos/-/spurlos-0.8.0.tgz"
+  sha256 "c614316dc6ee59e2e41634604caeebfb4b25d782a552984918793e0292fa1796"
   license "MIT"
 
   depends_on "node"
