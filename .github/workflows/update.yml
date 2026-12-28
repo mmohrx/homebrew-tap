@@ -16,11 +16,9 @@ permissions:
 concurrency: update
 
 jobs:
-  check:
-    strategy:
-      matrix:
-        os: [macos-latest, ubuntu-latest]
-    runs-on: ${{ matrix.os }}
+  # on its own, so that a day without a new version needs no macOS runner
+  new:
+    runs-on: ubuntu-latest
     outputs:
       changed: ${{ steps.changed.outputs.yes }}
     steps:
@@ -28,12 +26,22 @@ jobs:
       - run: ./update.sh
       - id: changed
         run: git diff --quiet || echo "yes=true" >> "$GITHUB_OUTPUT"
+
+  check:
+    needs: new
+    if: needs.new.outputs.changed || github.event_name != 'schedule'
+    strategy:
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: ./update.sh
       # the Linux runner has Homebrew, but not in its PATH
       - if: runner.os == 'Linux'
         run: echo /home/linuxbrew/.linuxbrew/bin >> "$GITHUB_PATH"
       # a formula has to be in a tap to be installed
-      - if: steps.changed.outputs.yes || github.event_name != 'schedule'
-        run: |
+      - run: |
           brew tap-new --no-git local/check
           cp Formula/spurlos.rb "$(brew --repository local/check)/Formula/"
           brew trust local/check 2>/dev/null || true
@@ -41,14 +49,13 @@ jobs:
           brew install local/check/spurlos
           brew test local/check/spurlos
       # as a user would: the browser, then a page; 1 is a red finding, only 2 is an error
-      - if: steps.changed.outputs.yes || github.event_name != 'schedule'
-        run: |
+      - run: |
           spurlos install-browser
           spurlos example.com --lang en || [ $? -eq 1 ]
 
   commit:
-    needs: check
-    if: needs.check.outputs.changed
+    needs: [new, check]
+    if: needs.new.outputs.changed
     runs-on: ubuntu-latest
     permissions:
       contents: write
